@@ -167,7 +167,7 @@ export function TenantDataProvider({ children }: { children: ReactNode }) {
   const refreshInvestigations = useCallback(async () => {
     const { rows, kpis } = await investigationsApi.list();
     setInvestigations(rows);
-    if (kpis) setInvestigationStats(kpis);
+    if (kpis && typeof kpis.queue === 'number') setInvestigationStats(kpis);
     else setInvestigationStats(await investigationsApi.stats());
   }, []);
 

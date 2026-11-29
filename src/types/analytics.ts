@@ -52,6 +52,9 @@ export interface FraudAnalytics {
     latitude?: number | null;
     longitude?: number | null;
     location?: string | null;
+    investigationId?: string | null;
+    investigationStatus?: 'Open' | 'In Progress' | 'Resolved' | 'Confirmed' | null;
+    investigationOpen?: boolean;
   }[];
 }
 

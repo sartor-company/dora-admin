@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { Badge } from '../../components/ui/Badge';
 import { BackLink } from '../../components/ui/BackLink';
 import { Button } from '../../components/ui/Button';
@@ -10,6 +11,7 @@ import { useTenantData } from '../../context/TenantDataContext';
 import { downloadCsv, downloadPdfReport } from '../../utils/export';
 import { useTableFilter } from '../../hooks/useTableFilter';
 import type { BadgeVariant } from '../../types';
+import { queueStatus, timestampInRange } from '../../utils/investigationStatus';
 
 function PriorityBadge({ priority }: { priority: string }) {
   return (
@@ -33,16 +35,24 @@ function PriorityBadge({ priority }: { priority: string }) {
 }
 
 export function InvClosedPage() {
-  const { navigateLegacy, companyName } = useApp();
+  const { navigateLegacy, navigateWithQuery, companyName } = useApp();
   const { investigations } = useTenantData();
-  const closed = investigations.filter((i) => i.status === 'Closed');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const closed = useMemo(
+    () =>
+      investigations.filter(
+        (i) => i.status === 'Closed' && timestampInRange(i.closedAt, dateFrom, dateTo),
+      ),
+    [investigations, dateFrom, dateTo],
+  );
   const { query, setQuery, filtered } = useTableFilter(closed, ['id', 'flag', 'product', 'officer']);
 
   const exportCsv = () => {
     downloadCsv(
       'closed-investigations.csv',
-      ['ID', 'Severity', 'Batch', 'Product', 'Outcome', 'Closed', 'Officer'],
-      filtered.map((i) => [i.id, i.flag, i.batch, i.product, i.lifecycle || i.outcome || '—', i.closed || '—', i.officer || '—']),
+      ['ID', 'Severity', 'Batch', 'Product', 'Status', 'Closed', 'Officer'],
+      filtered.map((i) => [i.id, i.flag, i.batch, i.product, queueStatus(i).label, i.closed || '—', i.officer || '—']),
     );
   };
 
@@ -50,8 +60,8 @@ export function InvClosedPage() {
     downloadPdfReport({
       title: 'Closed Investigations',
       company: companyName,
-      headers: ['ID', 'Severity', 'Batch', 'Product', 'Outcome', 'Closed'],
-      rows: filtered.map((i) => [i.id, i.flag, i.batch, i.product, i.lifecycle || i.outcome || '—', i.closed || '—']),
+      headers: ['ID', 'Severity', 'Batch', 'Product', 'Status', 'Closed'],
+      rows: filtered.map((i) => [i.id, i.flag, i.batch, i.product, queueStatus(i).label, i.closed || '—']),
       summary: [{ label: 'Closed cases', value: String(filtered.length) }],
     });
   };
@@ -78,6 +88,30 @@ export function InvClosedPage() {
       <Card>
         <FilterBar>
           <input className="inp" placeholder="Search closed cases…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text3)' }}>
+            From
+            <input
+              className="inp"
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => setDateFrom(e.target.value)}
+              aria-label="Closed from"
+              style={{ flex: '0 0 150px' }}
+            />
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text3)' }}>
+            To
+            <input
+              className="inp"
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => setDateTo(e.target.value)}
+              aria-label="Closed to"
+              style={{ flex: '0 0 150px' }}
+            />
+          </label>
         </FilterBar>
         <TableWrap minWidth={720}>
           <table>
@@ -88,14 +122,20 @@ export function InvClosedPage() {
                 <th>Flag</th>
                 <th>Batch</th>
                 <th>Product</th>
-                <th>Outcome</th>
+                <th>Status</th>
                 <th>Closed</th>
                 <th>Officer</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((inv) => (
-                <tr key={inv.id}>
+              {filtered.map((inv) => {
+                const status = queueStatus(inv);
+                return (
+                <tr
+                  key={inv.id}
+                  className="cl"
+                  onClick={() => navigateWithQuery('/investigations/detail', { id: inv.id })}
+                >
                   <td>
                     <PriorityBadge priority={inv.priority} />
                   </td>
@@ -106,16 +146,17 @@ export function InvClosedPage() {
                   <td>{inv.batch}</td>
                   <td>{inv.product}</td>
                   <td>
-                    <Badge variant={((inv.lifecycleVariant || inv.outcomeVariant) as BadgeVariant) || 'bg'}>{inv.lifecycle || inv.outcome || '—'}</Badge>
+                    <Badge variant={status.variant}>{status.label}</Badge>
                   </td>
                   <td>{inv.closed || '—'}</td>
                   <td>{inv.officer || '—'}</td>
                 </tr>
-              ))}
+                );
+              })}
               {!filtered.length && (
                 <tr>
                   <td colSpan={8} style={{ textAlign: 'center', padding: 24, color: 'var(--text3)' }}>
-                    No closed investigations yet
+                    {dateFrom || dateTo ? 'No closed investigations in this date range.' : 'No closed investigations yet'}
                   </td>
                 </tr>
               )}

@@ -10,6 +10,8 @@ import { useTenantData } from '../../context/TenantDataContext';
 import { useTableFilter } from '../../hooks/useTableFilter';
 import type { InvestigationRow } from '../../api/investigations';
 import type { BadgeVariant } from '../../types';
+import { formatApiDate } from '../../utils/mappers';
+import { queueStatus, timestampInRange } from '../../utils/investigationStatus';
 
 type QueueState = 'active' | 'open' | 'progress' | 'resolved' | 'confirmed';
 
@@ -38,6 +40,16 @@ const PRIORITY_RANK: Record<string, number> = { P1: 0, P2: 1, P3: 2 };
 function matchesQueueState(inv: InvestigationRow, state: QueueState) {
   if (state === 'active') return inv.status !== 'Closed';
   return queueState(inv) === state;
+}
+
+function countByState(rows: InvestigationRow[]) {
+  return {
+    active: rows.filter((inv) => matchesQueueState(inv, 'active')).length,
+    open: rows.filter((inv) => matchesQueueState(inv, 'open')).length,
+    progress: rows.filter((inv) => matchesQueueState(inv, 'progress')).length,
+    resolved: rows.filter((inv) => matchesQueueState(inv, 'resolved')).length,
+    confirmed: rows.filter((inv) => matchesQueueState(inv, 'confirmed')).length,
+  };
 }
 
 const priorityLegend = [
@@ -71,12 +83,22 @@ export function InvQueuePage() {
   const { companyName, navigateWithQuery } = useApp();
   const { investigations, investigationStats, loading } = useTenantData();
   const [queueStateFilter, setQueueStateFilter] = useState<QueueState>('active');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const dated = useMemo(
+    () => investigations.filter((inv) => timestampInRange(inv.openedAt, dateFrom, dateTo)),
+    [investigations, dateFrom, dateTo],
+  );
   const stateRows = useMemo(
     () =>
-      investigations
+      dated
         .filter((inv) => matchesQueueState(inv, queueStateFilter))
-        .sort((a, b) => (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9)),
-    [investigations, queueStateFilter],
+        .sort((a, b) => {
+          const byPriority = (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9);
+          if (byPriority !== 0) return byPriority;
+          return (b.openedAt || 0) - (a.openedAt || 0);
+        }),
+    [dated, queueStateFilter],
   );
   const { query, setQuery, filtered } = useTableFilter(stateRows, [
     'id',
@@ -88,16 +110,8 @@ export function InvQueuePage() {
     'pin',
     'outcome',
   ]);
-  const counts = useMemo(
-    () => ({
-      active: investigations.filter((inv) => matchesQueueState(inv, 'active')).length,
-      open: investigations.filter((inv) => matchesQueueState(inv, 'open')).length,
-      progress: investigations.filter((inv) => matchesQueueState(inv, 'progress')).length,
-      resolved: investigations.filter((inv) => matchesQueueState(inv, 'resolved')).length,
-      confirmed: investigations.filter((inv) => matchesQueueState(inv, 'confirmed')).length,
-    }),
-    [investigations],
-  );
+  const totals = useMemo(() => countByState(investigations), [investigations]);
+  const counts = useMemo(() => countByState(dated), [dated]);
   const showOutcome = queueStateFilter === 'resolved' || queueStateFilter === 'confirmed';
 
   return (
@@ -108,13 +122,13 @@ export function InvQueuePage() {
         actions={
           <div style={{ display: 'flex', gap: 6 }}>
             <Badge variant="br" style={{ fontSize: 12, padding: '5px 9px' }}>
-              {investigationStats?.queue ?? counts.active} Open
+              {investigationStats?.queue ?? totals.active} Active
             </Badge>
             <Badge variant="bg" style={{ fontSize: 12, padding: '5px 9px' }}>
-              {counts.resolved} Resolved
+              {investigationStats?.resolved ?? totals.resolved} Resolved
             </Badge>
             <Badge variant="br" style={{ fontSize: 12, padding: '5px 9px' }}>
-              {counts.confirmed} Confirmed
+              {investigationStats?.confirmed ?? totals.confirmed} Confirmed
             </Badge>
           </div>
         }
@@ -152,6 +166,30 @@ export function InvQueuePage() {
               </option>
             ))}
           </select>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text3)' }}>
+            From
+            <input
+              className="inp"
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => setDateFrom(e.target.value)}
+              aria-label="Opened from"
+              style={{ flex: '0 0 150px' }}
+            />
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text3)' }}>
+            To
+            <input
+              className="inp"
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => setDateTo(e.target.value)}
+              aria-label="Opened to"
+              style={{ flex: '0 0 150px' }}
+            />
+          </label>
         </FilterBar>
         {loading && !investigations.length ? (
           <div style={{ padding: 24, textAlign: 'center', color: 'var(--text3)' }}>Loading…</div>
@@ -162,6 +200,7 @@ export function InvQueuePage() {
                 <tr>
                   <th>Priority</th>
                   <th>ID</th>
+                  <th>Opened</th>
                   <th>Flag</th>
                   <th>Batch</th>
                   <th>Product</th>
@@ -173,7 +212,9 @@ export function InvQueuePage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((inv) => (
+                {filtered.map((inv) => {
+                  const status = queueStatus(inv);
+                  return (
                   <tr
                     key={inv.id}
                     className="cl"
@@ -183,6 +224,7 @@ export function InvQueuePage() {
                       <PriorityBadge priority={inv.priority} color={inv.priorityColor} />
                     </td>
                     <td style={{ fontFamily: "'DM Mono', monospace", fontSize: 11 }}>{inv.id}</td>
+                    <td>{inv.openedAt ? formatApiDate(inv.openedAt) : inv.opened || '—'}</td>
                     <td>
                       <Badge variant={inv.flagVariant as BadgeVariant}>{inv.flag}</Badge>
                     </td>
@@ -198,11 +240,11 @@ export function InvQueuePage() {
                       {inv.dora == null ? '—' : inv.dora}
                     </td>
                     <td>
-                      <Badge variant={(inv.lifecycleVariant || inv.statusVariant) as BadgeVariant}>{inv.lifecycle || inv.status}</Badge>
+                      <Badge variant={status.variant}>{status.label}</Badge>
                     </td>
                     {showOutcome && (
                       <td>
-                        <Badge variant={(inv.outcomeVariant as BadgeVariant) || 'bg'}>{inv.outcome || '—'}</Badge>
+                        <Badge variant={(inv.outcomeVariant as BadgeVariant) || 'bg'}>{inv.outcome || inv.lifecycle || '—'}</Badge>
                       </td>
                     )}
                     <td>{inv.location}</td>
@@ -217,16 +259,19 @@ export function InvQueuePage() {
                         Review
                       </Button>
                     </td>
-                  </tr>
-                ))}
+                    </tr>
+                  );
+                })}
                 {!filtered.length && (
                   <tr>
-                    <td colSpan={showOutcome ? 10 : 9} style={{ textAlign: 'center', padding: 24, color: 'var(--text3)' }}>
-                      {queueStateFilter === 'resolved'
-                        ? 'No resolved cases yet.'
-                        : queueStateFilter === 'confirmed'
-                          ? 'No confirmed counterfeit cases yet.'
-                          : 'No investigations in this queue state.'}
+                    <td colSpan={showOutcome ? 11 : 10} style={{ textAlign: 'center', padding: 24, color: 'var(--text3)' }}>
+                      {dateFrom || dateTo
+                        ? 'No investigations opened in this date range.'
+                        : queueStateFilter === 'resolved'
+                          ? 'No resolved cases yet.'
+                          : queueStateFilter === 'confirmed'
+                            ? 'No confirmed counterfeit cases yet.'
+                            : 'No investigations in this queue state.'}
                     </td>
                   </tr>
                 )}

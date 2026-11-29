@@ -26,6 +26,10 @@ export interface InvestigationRow {
   officer?: string;
   outcome?: string;
   outcomeVariant?: string;
+  lifecycle?: string;
+  lifecycleVariant?: string;
+  openedAt?: number | null;
+  closedAt?: number | null;
   [key: string]: string | number | null | undefined;
 }
 

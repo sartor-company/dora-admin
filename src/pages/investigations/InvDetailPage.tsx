@@ -12,7 +12,7 @@ import { useModal } from '../../context/ModalContext';
 import { useTenantData } from '../../context/TenantDataContext';
 import { useToast } from '../../context/ToastContext';
 import type { InvestigationLifecycle, InvestigationRow, InvestigationTelemetry } from '../../api/investigations';
-import type { BadgeVariant } from '../../types';
+import { queueStatus } from '../../utils/investigationStatus';
 import { InvTelemetry } from './InvTelemetry';
 
 const LIFECYCLE_HINT: Record<InvestigationLifecycle, string> = {
@@ -114,6 +114,8 @@ export function InvDetailPage() {
   if (loading) return <div style={{ padding: 24 }}>Loading investigation…</div>;
   if (!inv) return <div style={{ padding: 24, color: 'var(--rt)' }}>Investigation not found.</div>;
 
+  const status = queueStatus(inv);
+
   return (
     <>
       <BackLink onClick={() => navigateLegacy('pg-inv-queue')}>← Back to Investigation Queue</BackLink>
@@ -122,9 +124,7 @@ export function InvDetailPage() {
         <div className="title-row" style={{ marginBottom: 4 }}>
           <div style={{ fontSize: 17, fontWeight: 700, color: '#fff' }}>{inv.id}</div>
           <Badge variant="br">{inv.priority} PRIORITY</Badge>
-          <Badge variant={(inv.lifecycleVariant || inv.statusVariant) as BadgeVariant}>
-            {String(inv.lifecycle || inv.status).toUpperCase()}
-          </Badge>
+          <Badge variant={status.variant}>{status.label.toUpperCase()}</Badge>
         </div>
         <p style={{ fontSize: 12, color: 'rgba(255,255,255,.5)' }}>{inv.description || inv.desc}</p>
         <div className="hero-stats">
@@ -153,7 +153,7 @@ export function InvDetailPage() {
           <InfoCell label="Severity" value={inv.priority} />
           <InfoCell label="Flag" value={inv.flag} />
           <InfoCell label="Assigned" value={inv.officer || 'Unassigned'} />
-          <InfoCell label="Status" value={String(inv.lifecycle || inv.status)} />
+          <InfoCell label="Status" value={status.label} />
           <InfoCell label="Session" value={inv.sessionId || '—'} />
           <InfoCell label="PIN" value={inv.pin || '—'} />
           <InfoCell

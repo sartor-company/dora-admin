@@ -6,6 +6,8 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { useApp } from '../../context/AppContext';
 import { useTenantData } from '../../context/TenantDataContext';
 import type { BadgeVariant } from '../../types';
+import { formatApiDate } from '../../utils/mappers';
+import { queueStatus } from '../../utils/investigationStatus';
 
 function PriorityBadge({ priority, color }: { priority: string; color: string }) {
   return (
@@ -33,6 +35,10 @@ export function InvDashboardPage() {
   const { investigations, investigationStats } = useTenantData();
   const open = investigations.filter((i) => i.status !== 'Closed');
   const inReview = investigations.filter((i) => i.status === 'In Progress');
+  const resolvedCount =
+    investigationStats?.resolved ?? investigations.filter((i) => queueStatus(i).label === 'Resolved').length;
+  const confirmedCount =
+    investigationStats?.confirmed ?? investigations.filter((i) => queueStatus(i).label === 'Confirmed').length;
 
   return (
     <>
@@ -55,8 +61,8 @@ export function InvDashboardPage() {
         />
         <KCard
           label="Resolved"
-          value={String(investigationStats?.closed ?? 0)}
-          trend="Closed cases"
+          value={String(resolvedCount)}
+          trend={`${confirmedCount} confirmed`}
           trendType="up"
           style={{ borderLeft: '3px solid var(--green)' }}
         />
@@ -75,13 +81,16 @@ export function InvDashboardPage() {
                 <tr>
                   <th>Priority</th>
                   <th>ID</th>
+                  <th>Opened</th>
                   <th>Flag</th>
                   <th>Batch</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {open.slice(0, 6).map((inv) => (
+                {open.slice(0, 6).map((inv) => {
+                  const status = queueStatus(inv);
+                  return (
                   <tr
                     key={inv.id}
                     className="cl"
@@ -91,18 +100,20 @@ export function InvDashboardPage() {
                       <PriorityBadge priority={inv.priority} color={inv.priorityColor} />
                     </td>
                     <td style={{ fontFamily: "'DM Mono', monospace", fontSize: 11 }}>{inv.id}</td>
+                    <td>{inv.openedAt ? formatApiDate(inv.openedAt) : inv.opened || '—'}</td>
                     <td>
                       <Badge variant={inv.flagVariant as BadgeVariant}>{inv.flag}</Badge>
                     </td>
                     <td style={{ fontFamily: "'DM Mono', monospace", fontSize: 11 }}>{inv.batch}</td>
                     <td>
-                      <Badge variant={(inv.lifecycleVariant || inv.statusVariant) as BadgeVariant}>{inv.lifecycle || inv.status}</Badge>
+                      <Badge variant={status.variant}>{status.label}</Badge>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
                 {!open.length && (
                   <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: 20, color: 'var(--text3)' }}>
+                    <td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--text3)' }}>
                       No open cases
                     </td>
                   </tr>
