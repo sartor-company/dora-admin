@@ -131,9 +131,9 @@ export function BrandFraudPage() {
       ) : null}
 
       <KCardGrid columns={3}>
-        <KCard label="Active Alerts" value={String(fraud?.kpis.activeAlerts ?? 0)} style={{ borderLeft: '3px solid var(--red)' }} trend={undefined} />
-        <KCard label="Under investigation" value={String(fraud?.kpis.underInvestigation ?? 0)} style={{ borderLeft: '3px solid var(--amber)' }} trend={undefined} />
-        <KCard label="Resolved (30d)" value={String(fraud?.kpis.resolved ?? 0)} style={{ borderLeft: '3px solid var(--green)' }} trend={undefined} />
+        <KCard label="New alerts" value={String(tabCounts.new)} style={{ borderLeft: '3px solid var(--red)' }} trend={undefined} />
+        <KCard label="Under investigation" value={String(tabCounts.investigate)} style={{ borderLeft: '3px solid var(--amber)' }} trend={undefined} />
+        <KCard label="Resolved (30d)" value={String(tabCounts.resolved)} style={{ borderLeft: '3px solid var(--green)' }} trend={undefined} />
       </KCardGrid>
 
       <Card>
