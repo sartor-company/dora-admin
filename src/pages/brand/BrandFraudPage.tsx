@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { investigationsApi } from '../../api/investigations';
 import { analyticsApi } from '../../api/analytics';
 import { Badge } from '../../components/ui/Badge';
@@ -7,6 +7,7 @@ import { Card } from '../../components/ui/Card';
 import { TableWrap } from '../../components/ui/TableWrap';
 import { KCard, KCardGrid } from '../../components/ui/KCard';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { TabBar } from '../../components/ui/TabBar';
 import { RestrictBanner } from '../../components/ui/RestrictBanner';
 import { useApp } from '../../context/AppContext';
 import { useTenantData } from '../../context/TenantDataContext';
@@ -15,6 +16,31 @@ import type { FraudAnalytics } from '../../types/analytics';
 import { formatApiDate } from '../../utils/mappers';
 
 type FraudAlert = FraudAnalytics['alerts'][number];
+type AlertTab = 'new' | 'investigate' | 'critical' | 'resolved';
+
+const ALERT_TABS: { id: AlertTab; label: string }[] = [
+  { id: 'new', label: 'New' },
+  { id: 'investigate', label: 'Investigate' },
+  { id: 'critical', label: 'Critical' },
+  { id: 'resolved', label: 'Resolved' },
+];
+
+function isResolvedAlert(row: FraudAlert) {
+  return row.investigationStatus === 'Resolved' || row.investigationStatus === 'Confirmed';
+}
+
+function matchesAlertTab(row: FraudAlert, tab: AlertTab) {
+  if (tab === 'critical') return row.severity === 'Critical';
+  if (tab === 'investigate') return Boolean(row.investigationOpen);
+  if (tab === 'resolved') return isResolvedAlert(row);
+  return !row.investigationId;
+}
+
+function sourceVariant(label: string): 'br' | 'ba' | 'bg' {
+  if (label === 'Customer report') return 'br';
+  if (label === 'PIN lockout') return 'ba';
+  return 'bg';
+}
 
 export function BrandFraudPage() {
   const { isReadOnly, navigateWithQuery } = useApp();
@@ -22,6 +48,18 @@ export function BrandFraudPage() {
   const { showToast } = useToast();
   const [fraud, setFraud] = useState<FraudAnalytics | null>(null);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
+  const [alertTab, setAlertTab] = useState<AlertTab>('new');
+  const alerts = fraud?.alerts ?? [];
+  const tabCounts = useMemo(
+    () => ({
+      new: alerts.filter((row) => matchesAlertTab(row, 'new')).length,
+      investigate: alerts.filter((row) => matchesAlertTab(row, 'investigate')).length,
+      critical: alerts.filter((row) => matchesAlertTab(row, 'critical')).length,
+      resolved: alerts.filter((row) => matchesAlertTab(row, 'resolved')).length,
+    }),
+    [alerts],
+  );
+  const visibleAlerts = alerts.filter((row) => matchesAlertTab(row, alertTab));
 
   useEffect(() => {
     analyticsApi.fraud(30).then(setFraud).catch(() => setFraud(null));
@@ -74,6 +112,9 @@ export function BrandFraudPage() {
   };
 
   const actionLabel = (row: FraudAlert) => {
+    if (alertTab === 'new') return 'Investigate';
+    if (alertTab === 'investigate') return 'Open';
+    if (alertTab === 'resolved') return 'View';
     if (row.investigationOpen) return 'Open';
     if (row.investigationId) return 'View';
     return 'Investigate';
@@ -96,13 +137,21 @@ export function BrandFraudPage() {
       </KCardGrid>
 
       <Card>
-        <TableWrap minWidth={860}>
+        <TabBar
+          tabs={ALERT_TABS.map((tab) => ({ id: tab.id, label: `${tab.label} (${tabCounts[tab.id]})` }))}
+          active={alertTab}
+          onChange={(id) => setAlertTab(id as AlertTab)}
+        />
+        <TableWrap minWidth={1240}>
           <table>
             <thead>
               <tr>
                 <th>Date</th>
                 <th>Pattern Type</th>
                 <th>Affected Batch</th>
+                <th>Device ID</th>
+                <th>Session ID</th>
+                <th>Source</th>
                 <th>Events</th>
                 <th>Severity</th>
                 <th>Case</th>
@@ -110,13 +159,28 @@ export function BrandFraudPage() {
               </tr>
             </thead>
             <tbody>
-              {(fraud?.alerts ?? []).map((row, i) => {
+              {visibleAlerts.map((row, i) => {
                 const rowKey = `${row.patternType}-${row.batchNumber}`;
                 return (
                 <tr key={`${rowKey}-${i}`}>
                   <td>{formatApiDate(row.date ? new Date(row.date).getTime() : undefined)}</td>
                   <td>{row.patternLabel || row.patternType}</td>
                   <td style={{ fontFamily: "'DM Mono', monospace", fontSize: 11 }}>{row.batchNumber}</td>
+                  <td style={{ fontFamily: "'DM Mono', monospace", fontSize: 11 }} title={row.deviceId || undefined}>
+                    {row.deviceId || '—'}
+                  </td>
+                  <td style={{ fontFamily: "'DM Mono', monospace", fontSize: 11 }} title={row.sessionId || undefined}>
+                    {row.sessionId || '—'}
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                      {(row.source || 'Scan').split(' · ').map((label) => (
+                        <Badge key={label} variant={sourceVariant(label)}>
+                          {label}
+                        </Badge>
+                      ))}
+                    </div>
+                  </td>
                   <td style={{ fontFamily: "'DM Mono', monospace", fontSize: 11 }}>{row.eventCount ?? 1}</td>
                   <td>
                     <Badge variant={row.severity === 'Critical' ? 'br' : 'ba'}>{row.severity}</Badge>
@@ -145,10 +209,16 @@ export function BrandFraudPage() {
                 </tr>
                 );
               })}
-              {(fraud?.alerts ?? []).length === 0 && (
+              {visibleAlerts.length === 0 && (
                 <tr>
-                  <td colSpan={isReadOnly ? 6 : 7} style={{ textAlign: 'center', color: 'var(--text3)', padding: 20 }}>
-                    No fraud alerts in the last 30 days.
+                  <td colSpan={isReadOnly ? 9 : 10} style={{ textAlign: 'center', color: 'var(--text3)', padding: 20 }}>
+                    {alertTab === 'new'
+                      ? 'No new alerts in the last 30 days.'
+                      : alertTab === 'investigate'
+                        ? 'No alerts under investigation.'
+                        : alertTab === 'resolved'
+                          ? 'No resolved alerts in the last 30 days.'
+                          : 'No critical alerts in the last 30 days.'}
                   </td>
                 </tr>
               )}

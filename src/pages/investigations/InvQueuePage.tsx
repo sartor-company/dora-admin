@@ -109,6 +109,7 @@ export function InvQueuePage() {
     'sessionId',
     'pin',
     'outcome',
+    'source',
   ]);
   const totals = useMemo(() => countByState(investigations), [investigations]);
   const counts = useMemo(() => countByState(dated), [dated]);
@@ -202,6 +203,7 @@ export function InvQueuePage() {
                   <th>ID</th>
                   <th>Opened</th>
                   <th>Flag</th>
+                  <th>Source</th>
                   <th>Batch</th>
                   <th>Product</th>
                   <th>DORA</th>
@@ -227,6 +229,18 @@ export function InvQueuePage() {
                     <td>{inv.openedAt ? formatApiDate(inv.openedAt) : inv.opened || '—'}</td>
                     <td>
                       <Badge variant={inv.flagVariant as BadgeVariant}>{inv.flag}</Badge>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                        {(inv.source || 'Manual').split(' · ').map((label) => (
+                          <Badge
+                            key={label}
+                            variant={label === 'Customer report' ? 'br' : label === 'PIN lockout' ? 'ba' : 'bg'}
+                          >
+                            {label}
+                          </Badge>
+                        ))}
+                      </div>
                     </td>
                     <td style={{ fontFamily: "'DM Mono', monospace", fontSize: 11 }}>{inv.batch}</td>
                     <td>{inv.product}</td>
@@ -264,7 +278,7 @@ export function InvQueuePage() {
                 })}
                 {!filtered.length && (
                   <tr>
-                    <td colSpan={showOutcome ? 11 : 10} style={{ textAlign: 'center', padding: 24, color: 'var(--text3)' }}>
+                    <td colSpan={showOutcome ? 12 : 11} style={{ textAlign: 'center', padding: 24, color: 'var(--text3)' }}>
                       {dateFrom || dateTo
                         ? 'No investigations opened in this date range.'
                         : queueStateFilter === 'resolved'

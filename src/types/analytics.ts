@@ -49,12 +49,14 @@ export interface FraudAnalytics {
     doraScore?: number | null;
     eventCount?: number;
     sessionId?: string | null;
+    deviceId?: string | null;
     latitude?: number | null;
     longitude?: number | null;
     location?: string | null;
     investigationId?: string | null;
     investigationStatus?: 'Open' | 'In Progress' | 'Resolved' | 'Confirmed' | null;
     investigationOpen?: boolean;
+    source?: string | null;
   }[];
 }
 

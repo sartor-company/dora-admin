@@ -15,6 +15,8 @@ export interface InvestigationRow {
   statusVariant: string;
   location: string;
   sessionId?: string | null;
+  /** Where the case came from, e.g. "Customer report · Fraud alert". */
+  source?: string;
   pin?: string | null;
   latitude?: number | null;
   longitude?: number | null;
