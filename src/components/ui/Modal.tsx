@@ -18,14 +18,15 @@ export function Modal({
   width = 520,
   children,
   footer,
-}: ModalProps) {
+  dismissible = true,
+}: ModalProps & { dismissible?: boolean }) {
   if (!open) return null;
 
   return (
     <div
       className="modal-bg open"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (dismissible && e.target === e.currentTarget) onClose();
       }}
       role="presentation"
     >
@@ -40,9 +41,13 @@ export function Modal({
                 </div>
               )}
             </div>
-            <button type="button" className="mclose" onClick={onClose} aria-label="Close">
-              ✕
-            </button>
+            {dismissible ? (
+              <button type="button" className="mclose" onClick={onClose} aria-label="Close">
+                ✕
+              </button>
+            ) : (
+              <span style={{ width: 28 }} aria-hidden />
+            )}
           </div>
         )}
         {children}

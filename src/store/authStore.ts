@@ -58,6 +58,8 @@ export interface TenantProfile {
   pilotDaysTotal?: number;
   skuCount?: number;
   skuRenewalLabel?: string;
+  passwordChanged?: boolean;
+  mustChangePassword?: boolean;
 }
 
 interface AuthState {

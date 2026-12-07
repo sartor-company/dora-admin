@@ -31,6 +31,7 @@ import { PaymentGatewayModal } from './PaymentGatewayModal';
 import { InvoiceViewModal } from './InvoiceViewModal';
 import { AddSkuLicencesModal } from './AddSkuLicencesModal';
 import { StickerTrackModal } from './StickerTrackModal';
+import { ForcePasswordModal } from './ForcePasswordModal';
 import type { InvoiceViewPayload } from '../context/ModalContext';
 
 export function ModalsRoot() {
@@ -43,6 +44,8 @@ export function ModalsRoot() {
 
   return (
     <>
+      <ForcePasswordModal />
+
       <CurrencyModal
         open={isOpen('currency')}
         onClose={close('currency')}

@@ -75,6 +75,9 @@ export function mapLoginToProfile(data: Record<string, unknown>): TenantProfile 
     pilotDaysTotal: data.pilotDaysTotal as number | undefined,
     skuCount: data.skuCount as number | undefined,
     skuRenewalLabel: data.skuRenewalLabel as string | undefined,
+    passwordChanged: data.passwordChanged !== false,
+    mustChangePassword:
+      data.mustChangePassword === true || data.passwordChanged === false,
   };
 }
 
